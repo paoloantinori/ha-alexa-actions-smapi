@@ -19,6 +19,16 @@ _mock_data_flow = types.ModuleType("homeassistant.data_entry_flow")
 _mock_data_flow.AbortFlow = _MockAbortFlow
 _mock_data_flow.FlowResult = MagicMock
 
+# HomeAssistantError must be a real Exception subclass: __init__.py raises
+# it on the over-capacity guard (TASK-161) and ``raise MagicMock()`` is a
+# TypeError, not the failure the tests want to assert.
+class _MockHomeAssistantError(Exception):
+    pass
+
+
+_mock_exceptions = types.ModuleType("homeassistant.exceptions")
+_mock_exceptions.HomeAssistantError = _MockHomeAssistantError
+
 _mock_modules = {
     # ask-sdk (Lambda-side)
     "ask_sdk_core": MagicMock(),
@@ -33,7 +43,7 @@ _mock_modules = {
     # Home Assistant core
     "homeassistant": MagicMock(),
     "homeassistant.core": MagicMock(),
-    "homeassistant.exceptions": MagicMock(),
+    "homeassistant.exceptions": _mock_exceptions,
     "homeassistant.config_entries": MagicMock(),
     "homeassistant.const": MagicMock(),
     "homeassistant.data_entry_flow": _mock_data_flow,

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
     CONF_LOCALES,
@@ -16,6 +18,8 @@ from .const import (
     DOMAIN,
     EVENT_ALEXA_ACTIONABLE_NOTIFICATION,
     INPUT_TEXT_ENTITY,
+    QUEUE_ITEM_TTL_S,
+    QUEUE_STATE_MAX_LEN,
     SCOPE_PROACTIVE,
     SCOPE_SMAPI,
     SERVICE_SEND,
@@ -55,6 +59,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = entry.data
 
+    # TASK-161 migration: stamp any pre-fix queue items (no ``_ts``) with
+    # the current time once, at setup, so the expiry purge can manage them.
+    # Without this, items written before the fix would never expire.
+    # The write is fits-guarded: stamping ~20 chars/item onto a legacy
+    # list already near the 255-char cap must never break setup.
+    decoded = _read_queue_state(hass)
+    if isinstance(decoded, list) and any(
+        isinstance(item, dict) and "_ts" not in item for item in decoded
+    ):
+        for item in decoded:
+            if isinstance(item, dict):
+                item.setdefault("_ts", int(time.time()))
+        migrated = json.dumps(decoded)
+        if _queue_state_fits(migrated):
+            await _async_set_input_text_state(hass, migrated)
+            _LOGGER.info(
+                "Queue migration: stamped %d legacy item(s) with _ts",
+                len(decoded),
+            )
+        else:
+            # Cannot stamp without overflowing: stamp nothing (items stay
+            # kept, expiry-managed after the next natural queue turnover).
+            _LOGGER.warning(
+                "Queue migration skipped: stamped state would exceed %d chars",
+                QUEUE_STATE_MAX_LEN,
+            )
+
     async def async_send_notification(call: ServiceCall) -> None:
         """Handle the alexa_actions.send service call.
 
@@ -90,9 +121,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         payload = {
             "text": text,
             "event": event_id,
-            "suppress_confirmation": str(suppress_confirmation).lower(),
             "alexa_device": alexa_device,
         }
+        # TASK-161: the queue lives in a 255-char input_text state, so the
+        # payload stays lean. suppress_confirmation is stored only when it
+        # differs from the reader's default (skill_handler's _string_to_bool
+        # returns False for a missing key), saving ~33 chars per item.
+        if suppress_confirmation:
+            payload["suppress_confirmation"] = "true"
         if options:
             payload["options"] = options
 
@@ -109,25 +145,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Read the current entity state and parse it as a JSON array.
         # Backward compat: a single dict (pre-queue format) is wrapped.
         queue: list[dict] = []
-        current_state = hass.states.get(INPUT_TEXT_ENTITY)
-        if current_state and current_state.state:
-            try:
-                decoded = json.loads(current_state.state)
-                if isinstance(decoded, list):
-                    queue = decoded
-                elif isinstance(decoded, dict):
-                    # Legacy single-notification format — wrap in array.
-                    # Inject alexa_device if missing so it can be used for
-                    # auto-trigger when this notification is eventually
-                    # processed after the new one completes.
-                    decoded.setdefault("alexa_device", alexa_device)
-                    queue = [decoded]
-            except (json.JSONDecodeError, TypeError):
-                _LOGGER.warning("Could not parse existing queue state, overwriting")
+        decoded = _read_queue_state(hass)
+        if isinstance(decoded, list):
+            queue = decoded
+        elif isinstance(decoded, dict):
+            # Legacy single-notification format: wrap in array.
+            # Inject alexa_device if missing so it can be used for
+            # auto-trigger when this notification is eventually
+            # processed after the new one completes. Stamp _ts too,
+            # or the wrapped item is immortal for the purge (finding
+            # QUALITY-1: the entity's initial state IS a legacy dict).
+            decoded.setdefault("alexa_device", alexa_device)
+            decoded.setdefault("_ts", int(time.time()))
+            queue = [decoded]
+
+        # TASK-161: purge zombies BEFORE computing was_empty, so a stale
+        # unanswered item does not wedge the queue and the new notification
+        # is delivered immediately when it replaces the expired one.
+        queue = _purge_expired_queue_items(queue, time.time())
 
         was_empty = len(queue) == 0
+        payload["_ts"] = int(time.time())  # int: 10 chars instead of 18
         queue.append(payload)
-        await _async_set_input_text_state(hass, json.dumps(queue))
+        new_state = json.dumps(queue)
+        if not _queue_state_fits(new_state):
+            # Raise (not silent return): a caller like the pastiglia loop
+            # must SEE the failure in its trace instead of waiting 15 min
+            # for an answer that never comes. continue_on_error: true in
+            # the caller keeps the sequence alive.
+            raise HomeAssistantError(
+                f"Queue state too long for {INPUT_TEXT_ENTITY} "
+                f"({len(new_state)} > {QUEUE_STATE_MAX_LEN} chars) even "
+                f"after purge; dropping new notification event_id={event_id}"
+            )
+        await _async_set_input_text_state(hass, new_state)
 
         # Dynamic slot update: fire-and-forget SMAPI call to update the
         # Selections slot type with the provided options.  The model build
@@ -347,3 +398,52 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_set_input_text_state(hass: HomeAssistant, value: str) -> None:
     """Set the state of the input_text entity."""
     hass.states.async_set(INPUT_TEXT_ENTITY, value)
+
+
+def _read_queue_state(hass: HomeAssistant) -> list[dict] | dict | None:
+    """Parse the input_text queue entity state (single source of truth).
+
+    Returns the decoded JSON (list, or a legacy pre-queue dict), or None
+    for a missing/unparseable state. Callers own the wrapping policy.
+    """
+    current_state = hass.states.get(INPUT_TEXT_ENTITY)
+    if not current_state or not current_state.state:
+        return None
+    try:
+        return json.loads(current_state.state)
+    except (json.JSONDecodeError, TypeError):
+        _LOGGER.warning("Could not parse existing queue state, overwriting")
+        return None
+
+
+def _purge_expired_queue_items(queue: list[dict], now: float) -> list[dict]:
+    """TASK-161: drop queue items older than the TTL.
+
+    An active notification that never receives a response is a zombie:
+    Alexa sessions die after their reprompts in under a minute, so an item
+    still queued after QUEUE_ITEM_TTL_S was simply never answered. Items
+    without a readable ``_ts`` are KEPT (unknown age beats losing a live
+    notification; the setup-time migration stamps legacy items so every
+    post-restart item carries a timestamp).
+    """
+    kept: list[dict] = []
+    for item in queue:
+        try:
+            age = now - float(item["_ts"])
+        except (KeyError, TypeError, ValueError):
+            age = 0.0
+        if age > QUEUE_ITEM_TTL_S:
+            _LOGGER.warning(
+                "Purging expired queue item (age %.0fs > %ds TTL): event_id=%s",
+                age,
+                QUEUE_ITEM_TTL_S,
+                item.get("event", "?"),
+            )
+        else:
+            kept.append(item)
+    return kept
+
+
+def _queue_state_fits(state: str) -> bool:
+    """TASK-161: the queue lives in an input_text capped at 255 chars."""
+    return len(state) <= QUEUE_STATE_MAX_LEN

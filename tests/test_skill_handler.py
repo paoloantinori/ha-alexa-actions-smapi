@@ -697,15 +697,38 @@ class TestHandleFallback:
 class TestHandleSessionEnded:
     @pytest.mark.asyncio
     async def test_user_initiated(self):
+        # July fix (mirrored 2026-11-22): USER_INITIATED ends are zombie
+        # sessions killed by a newer launch, NOT answers; firing here
+        # misattributes the end to whatever now sits at queue[0].
         hass = _make_ha({"event": "e1", "text": "Q?", "suppress_confirmation": False})
         r = await sh.handle_alexa_request(hass, _session_ended_request("USER_INITIATED"))
-        hass.bus.async_fire.assert_called_once()
+        hass.bus.async_fire.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_exceeded_reprompts(self):
         hass = _make_ha({"event": "e1", "text": "Q?", "suppress_confirmation": False})
         r = await sh.handle_alexa_request(hass, _session_ended_request("EXCEEDED_MAX_REPROMPTS"))
         hass.bus.async_fire.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_exceeded_reprompts_advances_queue_after_event(self):
+        """TASK-161 (finding QUALITY-5): on a genuine reprompt timeout the
+        timed-out head must be popped AFTER firing ResponseNone, so the
+        handle_response auto-trigger speaks the NEXT item instead of
+        replaying the stale head forever."""
+        queue = [
+            {"event": "evt1", "text": "Q?", "suppress_confirmation": False},
+            {"event": "evt2", "text": "Next?", "suppress_confirmation": False},
+        ]
+        hass = _make_queue_ha(queue)
+        await sh.handle_alexa_request(hass, _session_ended_request("EXCEEDED_MAX_REPROMPTS"))
+
+        # event fired for the timed-out item...
+        hass.bus.async_fire.assert_called_once()
+        # ...then the queue advanced: evt1 popped, evt2 now head
+        updated = json.loads(hass.states.async_set.call_args.args[1])
+        assert len(updated) == 1
+        assert updated[0]["event"] == "evt2"
 
     @pytest.mark.asyncio
     async def test_other_reason_no_event(self):
@@ -1293,7 +1316,10 @@ class TestQueueAdvanceInDispatcher:
 
     @pytest.mark.asyncio
     async def test_session_ended_advances_queue(self):
-        """SessionEndedRequest should advance the queue."""
+        """July fix (mirrored 2026-11-22): SessionEndedRequest must NOT
+        advance the queue. It is frequently a zombie session killed by a
+        newer launch; popping here misattributes the end to the brand-new
+        notification at queue[0]. The queue advances on real IntentResponses."""
         queue = [
             {"event": "evt1", "text": "Q?", "suppress_confirmation": False},
             {"event": "evt2", "text": "Next?", "suppress_confirmation": False},
@@ -1301,10 +1327,7 @@ class TestQueueAdvanceInDispatcher:
         hass = _make_queue_ha(queue)
         await sh.handle_alexa_request(hass, _session_ended_request("USER_INITIATED"))
 
-        hass.states.async_set.assert_called()
-        updated = json.loads(hass.states.async_set.call_args.args[1])
-        assert len(updated) == 1
-        assert updated[0]["event"] == "evt2"
+        hass.states.async_set.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

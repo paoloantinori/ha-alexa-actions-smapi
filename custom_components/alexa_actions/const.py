@@ -29,6 +29,16 @@ CONF_PERSON_MAP = "person_map"
 SERVICE_SEND = "send"
 SERVICE_SEND_PROACTIVE = "send_proactive"
 INPUT_TEXT_ENTITY = "input_text.alexa_actionable_notification"
+
+# TASK-161: an active notification that never receives a response is a
+# zombie. Alexa sessions die after their reprompts in well under a minute,
+# so an item still sitting here after this TTL was simply never answered;
+# the caller's own retry loop (e.g. pastiglia's 15-min repeat) sends a
+# fresh item. Without the purge the queue wedges: every later send grows
+# the input_text state until the 255-char limit rejects the write with an
+# opaque 500 and ALL actionable notifications stop working.
+QUEUE_ITEM_TTL_S = 600
+QUEUE_STATE_MAX_LEN = 255
 EVENT_ALEXA_ACTIONABLE_NOTIFICATION = "alexa_actionable_notification"
 
 # Response type constants (used by skill_handler and __init__)

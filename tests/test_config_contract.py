@@ -429,12 +429,15 @@ class TestDialogContract:
                 "dialog": dialog_def,
             }
         )
-        await handler(_make_service_call(data))
-
-        set_call = hass.states.async_set.call_args
-        payload = _read_payload_from_set_call(set_call)
-
-        assert payload["dialog"] == dialog_def
+        # TASK-161: a dialog payload (~294 chars with the fixture below)
+        # cannot fit the 255-char input_text queue, so the send raises a
+        # visible HomeAssistantError (no write) instead of failing the state
+        # write with an opaque 500. Dialog + queue-in-input_text needs the
+        # future storage migration (TASK-161 notes).
+        from homeassistant.exceptions import HomeAssistantError
+        with pytest.raises(HomeAssistantError):
+            await handler(_make_service_call(data))
+        hass.states.async_set.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_payload_omits_empty_dialog(self):
@@ -546,7 +549,10 @@ class TestQueueStorageContract:
         hass.states.get.return_value = mock_state
 
         data = init_mod.SERVICE_SEND_SCHEMA(
-            {"text": "New question?", "suppress_confirmation": False}
+            # explicit short event_id: a uuid4 (36 chars) would push the
+            # wrapped-two-item state past the 255-char cap (TASK-161)
+            {"text": "New question?", "suppress_confirmation": False,
+             "event_id": "new_evt"}
         )
         await handler(_make_service_call(data))
 
@@ -554,6 +560,7 @@ class TestQueueStorageContract:
         assert isinstance(stored, list)
         assert len(stored) == 2
         assert stored[0]["event"] == "old_evt"  # legacy item wrapped
+        assert stored[0]["_ts"] > 0  # TASK-161: wrapped legacy gets stamped
         assert stored[1]["text"] == "New question?"  # new item appended
 
     @pytest.mark.asyncio

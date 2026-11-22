@@ -861,7 +861,14 @@ async def _handle_session_ended(hass: HomeAssistant, body: dict, ls: dict, perso
     if reason == "EXCEEDED_MAX_REPROMPTS":
         ha_state = _get_ha_state(hass)
         if ha_state:
+            # TASK-161: fire ResponseNone FIRST (the handle_response
+            # auto-trigger listener reads the pre-advance queue and
+            # launches queue[1], the genuine next item), THEN pop the
+            # timed-out head. Without the advance, the expired item stayed
+            # at queue[0] forever: the auto-trigger spoke the stale item
+            # and a queued new notification stayed buried.
             _post_ha_event(hass, ha_state, RESPONSE_NONE, RESPONSE_NONE, ls, body, person_map)
+            await _advance_queue(hass)
     return _build_response()
 
 
