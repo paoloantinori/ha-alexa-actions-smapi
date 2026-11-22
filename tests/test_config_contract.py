@@ -11,6 +11,8 @@ import re
 import sys
 from unittest.mock import AsyncMock, MagicMock
 
+import yaml
+
 import pytest
 
 # ---------------------------------------------------------------------------
@@ -933,3 +935,68 @@ class TestEndToEndDisplayCard:
 
         assert response["response"]["outputSpeech"]["text"] == "Did you take the pill?"
         assert "card" not in response["response"]
+
+
+# ===========================================================================
+# Test class: services.yaml UI schema contract
+# ===========================================================================
+
+
+class TestServicesYamlContract:
+    """Verify every user-facing SERVICE_SEND_SCHEMA field is documented in
+    services.yaml so it surfaces in the Home Assistant service UI.
+
+    services.yaml is the UI-facing schema and is NOT validated by the
+    runtime — the code schema (SERVICE_SEND_SCHEMA) is what runs. If a
+    field is added to the code but not to services.yaml, the field still
+    works from YAML but is invisible in HA's visual service editor. These
+    tests keep the two in sync.
+    """
+
+    _SERVICES_YAML = "custom_components/alexa_actions/services.yaml"
+
+    def _schema_field_names(self):
+        """Extract the plain key names from SERVICE_SEND_SCHEMA."""
+        names = set()
+        for key in init_mod.SERVICE_SEND_SCHEMA.schema:
+            # vol.Required / vol.Optional markers store the plain key in .schema
+            names.add(key.schema if hasattr(key, "schema") else key)
+        return names
+
+    def _documented_field_names(self):
+        """Read services.yaml and return the documented field names."""
+        with open(self._SERVICES_YAML) as f:
+            doc = yaml.safe_load(f)
+        return set(doc["send"]["fields"].keys())
+
+    def test_services_yaml_documents_all_schema_fields(self):
+        """Every schema field except entity_id must appear in services.yaml.
+
+        entity_id is tolerated because HA's UI injects it into the data
+        payload automatically; it is not a field users fill in directly.
+        """
+        schema_fields = self._schema_field_names() - {"entity_id"}
+        documented = self._documented_field_names()
+
+        missing = schema_fields - documented
+        assert not missing, (
+            "services.yaml is missing fields that SERVICE_SEND_SCHEMA "
+            f"accepts: {sorted(missing)}. Add them so they surface in "
+            "the HA service UI."
+        )
+
+    def test_services_yaml_only_documents_known_schema_fields(self):
+        """services.yaml must not document fields the schema does not accept.
+
+        Catches stale entries left behind when a field is removed from
+        the schema but not from the UI definition.
+        """
+        schema_fields = self._schema_field_names()
+        documented = self._documented_field_names()
+
+        stale = documented - schema_fields
+        assert not stale, (
+            "services.yaml documents fields that SERVICE_SEND_SCHEMA does "
+            f"not accept: {sorted(stale)}. Remove them or add them to the "
+            "schema."
+        )

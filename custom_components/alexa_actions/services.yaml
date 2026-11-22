@@ -8,9 +8,22 @@ send:
       required: true
       selector:
         text:
+    alexa_device:
+      name: Target device
+      description: media_player entity ID for the target Echo device (alternative to target.entity_id)
+      required: false
+      selector:
+        entity:
+          domain: media_player
     event_id:
       name: Event ID
       description: Unique identifier for correlating the response (auto-generated if omitted)
+      required: false
+      selector:
+        text:
+    reprompt:
+      name: Reprompt
+      description: What Alexa says when the user hesitates (falls back to the notification text if omitted)
       required: false
       selector:
         text:
@@ -30,3 +43,21 @@ send:
           multiple: true
           options: []
           custom_value: true
+    dialog:
+      name: Multi-turn dialog
+      description: Multi-turn dialog definition (intent, slots, confirm) — see README
+      required: false
+      selector:
+        object:
+    display_title:
+      name: Display card title
+      description: Title for the display card shown on Echo Show/Spot devices
+      required: false
+      selector:
+        text:
+    display_body:
+      name: Display card body
+      description: Body text for the display card shown on Echo Show/Spot devices
+      required: false
+      selector:
+        text:

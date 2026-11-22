@@ -49,7 +49,6 @@ _EN_DEFAULT: dict[str, str | list[str]] = {
         "{Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "my answer is {FreeFormText}",
         "I want to say {FreeFormText}",
     ],
@@ -83,7 +82,6 @@ _DE_DEFAULT: dict[str, str | list[str]] = {
         "am {Dates} um {Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "meine Antwort ist {FreeFormText}",
         "ich möchte sagen {FreeFormText}",
     ],
@@ -117,7 +115,6 @@ _FR_DEFAULT: dict[str, str | list[str]] = {
         "le {Dates} à {Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "ma réponse est {FreeFormText}",
         "je veux dire {FreeFormText}",
     ],
@@ -151,7 +148,6 @@ _IT_DEFAULT: dict[str, str | list[str]] = {
         "il {Dates} alle {Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "la mia risposta è {FreeFormText}",
         "voglio dire {FreeFormText}",
     ],
@@ -185,7 +181,6 @@ _PT_DEFAULT: dict[str, str | list[str]] = {
         "em {Dates} às {Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "minha resposta é {FreeFormText}",
         "eu quero dizer {FreeFormText}",
     ],
@@ -219,7 +214,6 @@ _ES_DEFAULT: dict[str, str | list[str]] = {
         "el {Dates} a las {Times}",
     ],
     "freeform_samples": [
-        "{FreeFormText}",
         "mi respuesta es {FreeFormText}",
         "quiero decir {FreeFormText}",
     ],
