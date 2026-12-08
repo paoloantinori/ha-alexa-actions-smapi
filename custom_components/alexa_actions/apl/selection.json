@@ -1,58 +1,76 @@
 {
   "type": "APL",
-  "version": "2024.3",
-  "import": [{"name": "alexa-layouts", "version": "2024.3"}],
+  "version": "1.6",
   "mainTemplate": {
-    "parameters": ["payload"],
-    "items": [{
-      "type": "Container",
+    "parameters": [
+      "payload"
+    ],
+    "item": {
+      "type": "Frame",
       "height": "100vh",
       "width": "100vw",
-      "paddingTop": "@spacing2XLarge",
-      "paddingLeft": "@marginHorizontal",
-      "paddingRight": "@marginHorizontal",
-      "items": [
-        {
-          "type": "Text",
-          "text": "${payload.notificationData.properties.title}",
-          "fontSize": "@fontSizeDisplay3",
-          "fontWeight": "bold",
-          "maxLines": 2,
-          "paddingBottom": "@spacingMedium"
-        },
-        {
-          "type": "Text",
-          "text": "${payload.notificationData.properties.body}",
-          "fontSize": "@fontSizeMedium",
-          "maxLines": 2,
-          "paddingBottom": "@spacingMedium"
-        },
-        {
-          "type": "Sequence",
-          "id": "optionsList",
-          "height": "auto",
-          "data": "${payload.notificationData.properties.options}",
-          "numbered": true,
-          "item": {
-            "type": "TouchWrapper",
-            "onPress": [{
-              "type": "SendEvent",
-              "arguments": ["optionSelected", "${data}"]
-            }],
+      "backgroundColor": "#F4F7FB",
+      "item": {
+        "type": "Container",
+        "height": "100vh",
+        "width": "100vw",
+        "justifyContent": "center",
+        "alignItems": "center",
+        "paddingLeft": "@spacingXLarge",
+        "paddingRight": "@spacingXLarge",
+        "items": [
+          {
+            "type": "Text",
+            "text": "${payload.notificationData.properties.title}",
+            "fontSize": "36px",
+            "color": "#14202B",
+            "fontWeight": "bold",
+            "textAlign": "center",
+            "maxLines": 2,
+            "paddingBottom": "24px"
+          },
+          {
+            "type": "Text",
+            "text": "${payload.notificationData.properties.body}",
+            "fontSize": "24px",
+            "color": "#33414F",
+            "textAlign": "center",
+            "maxLines": 3,
+            "paddingBottom": "24px"
+          },
+          {
+            "type": "Container",
+            "data": "${payload.notificationData.properties.options}",
             "item": {
-              "type": "Container",
-              "paddingTop": "@spacingSmall",
-              "paddingBottom": "@spacingSmall",
-              "paddingLeft": "@spacingMedium",
-              "items": [{
-                "type": "Text",
-                "text": "${data}",
-                "fontSize": "@fontSizeMedium"
-              }]
+              "type": "TouchWrapper",
+              "onPress": {
+                "type": "SendEvent",
+                "arguments": [
+                  "optionSelected",
+                  "${data}"
+                ]
+              },
+              "paddingBottom": "12px",
+              "item": {
+                "type": "Frame",
+                "backgroundColor": "#0F5E9C",
+                "cornerRadius": "24px",
+                "paddingLeft": "32px",
+                "paddingRight": "32px",
+                "paddingTop": "12px",
+                "paddingBottom": "12px",
+                "item": {
+                  "type": "Text",
+                  "text": "${data}",
+                  "fontSize": "24px",
+                  "color": "#FFFFFF",
+                  "fontWeight": "bold"
+                }
+              }
             }
           }
-        }
-      ]
-    }]
+        ]
+      }
+    }
   }
 }
