@@ -728,6 +728,25 @@ class TestDisplayCardSchemaContract:
         assert result["display_title"] == "Promemoria Pastiglia"
         assert result["display_body"] == "Hai preso la pastiglia oggi?"
 
+    def test_schema_accepts_display_confirm_buttons(self):
+        """TASK-190: the schema must accept 'display_confirm_buttons'."""
+        schema = init_mod.SERVICE_SEND_SCHEMA
+        result = schema(
+            {
+                "text": "Test question",
+                "suppress_confirmation": False,
+                "display_title": "Promemoria",
+                "display_confirm_buttons": True,
+            }
+        )
+        assert result["display_confirm_buttons"] is True
+
+    def test_schema_defaults_display_confirm_buttons_false(self):
+        """Backward compat: display_confirm_buttons defaults to False."""
+        schema = init_mod.SERVICE_SEND_SCHEMA
+        result = schema({"text": "Hello", "suppress_confirmation": False})
+        assert result["display_confirm_buttons"] is False
+
     def test_schema_omit_display_fields(self):
         """Backward compat: display fields are optional."""
         schema = init_mod.SERVICE_SEND_SCHEMA
@@ -824,6 +843,16 @@ class TestDisplayCardPayloadContract:
 
 class TestDisplayCardBlueprintContract:
     """Verify blueprint references display card fields."""
+
+    def test_blueprint_has_display_confirm_buttons_input(self):
+        """TASK-190: blueprint must define a display_confirm_buttons input."""
+        text = _read_blueprint_text()
+        assert re.search(r"^\s+display_confirm_buttons:", text, re.MULTILINE), (
+            "blueprint deve esporre display_confirm_buttons come input"
+        )
+        assert re.search(r"display_confirm_buttons: !input display_confirm_buttons", text), (
+            "blueprint deve passare display_confirm_buttons alla service call"
+        )
 
     def test_blueprint_has_display_title_input(self):
         """Blueprint must define a display_title input."""

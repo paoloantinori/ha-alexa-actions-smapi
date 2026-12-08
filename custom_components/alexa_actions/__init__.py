@@ -39,6 +39,7 @@ SERVICE_SEND_SCHEMA = vol.Schema(
         vol.Optional("dialog"): dict,
         vol.Optional("display_title"): str,
         vol.Optional("display_body"): str,
+        vol.Optional("display_confirm_buttons", default=False): bool,
         # HA UI may inject entity_id into data; tolerate it silently.
         vol.Optional("entity_id"): str,
     }
@@ -129,6 +130,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # returns False for a missing key), saving ~33 chars per item.
         if suppress_confirmation:
             payload["suppress_confirmation"] = "true"
+        # TASK-190: bool come "true" stringa, stessa convenzione di lettura
+        if call.data.get("display_confirm_buttons"):
+            payload["display_confirm_buttons"] = "true"
         if options:
             payload["options"] = options
 

@@ -622,7 +622,12 @@ class SMAPI:
                 **info,
             }
 
-        custom_api: dict = {"interfaces": []}
+        # TASK-190 (Livello B Echo Show): APL abilitata nel BUILDER (mai a mano
+        # nel manifest: questo builder e' l'unico scrittore e cancellerebbe).
+        # Voce oggetto, non la stringa runtime "Alexa.Presentation.APL".
+        custom_api: dict = {
+            "interfaces": [{"type": "ALEXA_PRESENTATION_APL"}],
+        }
         if endpoint_uri:
             custom_api["endpoint"] = {
                 "uri": endpoint_uri,

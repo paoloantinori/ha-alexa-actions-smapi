@@ -46,14 +46,28 @@ class AlexaSkillView(HomeAssistantView):
         # unless `custom_components.alexa_actions` is set to debug via logger.set_level).
         _req = body.get("request", {}) if isinstance(body, dict) else {}
         _sess = body.get("session") if isinstance(body, dict) else {}
+        # TASK-190: supportedInterfaces (capacita' APL del device, chiude il
+        # residuo dichiarato dalla prima mossa) e il token del UserEvent
+        # (correlazione dei tocchi); None se assenti per riga compatta.
+        _ctx = body.get("context", {}) if isinstance(body, dict) else {}
+        _interfaces = sorted(
+            (
+                _ctx.get("System", {})
+                .get("device", {})
+                .get("supportedInterfaces", {})
+                or {}
+            ).keys()
+        )
         _LOGGER.debug(
-            "ALEXA_WEBHOOK_IN type=%s intent=%s reason=%s session_new=%s session_attrs=%s locale=%s",
+            "ALEXA_WEBHOOK_IN type=%s intent=%s reason=%s session_new=%s session_attrs=%s locale=%s apl=%s token=%s",
             _req.get("type"),
             (_req.get("intent") or {}).get("name"),
             _req.get("reason"),
             _sess.get("new"),
             list((_sess.get("attributes") or {}).keys()),
             _req.get("locale"),
+            _interfaces or None,
+            _req.get("token"),
         )
 
         # Resolve person_map from the first config entry's options.

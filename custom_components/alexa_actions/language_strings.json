@@ -12,7 +12,9 @@
     "SKILL_NAME": "home assistant custom actions",
     "STOP_MESSAGE": "Goodbye!",
     "NO_NOTIFICATIONS": "No pending notifications",
-    "WELCOME_MESSAGE": "Welcome to {}. Input text is: {}"
+    "WELCOME_MESSAGE": "Welcome to {}. Input text is: {}",
+    "LABEL_YES": "Yes",
+    "LABEL_NO": "No"
   },
   "de": {
     "ERROR_401": "Ich habe scheinbar keine Berechtigungen für die verbindung zu home assistant. Bitte prüfe deinen H A Benutzer oder Access Token.",
@@ -27,7 +29,9 @@
     "SKILL_NAME": "home assistant custom actions",
     "STOP_MESSAGE": "Machs gut!",
     "NO_NOTIFICATIONS": "Keine ausstehenden Benachrichtigungen",
-    "WELCOME_MESSAGE": "Willkommen bei {}. Der input text ist: {}"
+    "WELCOME_MESSAGE": "Willkommen bei {}. Der input text ist: {}",
+    "LABEL_YES": "Ja",
+    "LABEL_NO": "Nein"
   },
   "fr": {
     "ERROR_401": "Il semblerait que je ne sois pas authorisée à accéder à home assistant, veuillez verifier la liaison de compte ou le token d'accès longue durée et essayez à nouveau.",
@@ -42,7 +46,9 @@
     "SKILL_NAME": "home assistant custom actions",
     "STOP_MESSAGE": "Au revoir!",
     "NO_NOTIFICATIONS": "Aucune notification en attente",
-    "WELCOME_MESSAGE": "Bienvenue sur {}. Le champ texte est: {}"
+    "WELCOME_MESSAGE": "Bienvenue sur {}. Le champ texte est: {}",
+    "LABEL_YES": "Oui",
+    "LABEL_NO": "Non"
   },
   "it": {
     "ERROR_401": "Problema con le autorizzazioni di accesso ad Home Assistant: controllare l'account collegato o eventuali token utilizzati e riprovare",
@@ -57,7 +63,9 @@
     "SKILL_NAME": "Home Assistant Austom Actions",
     "STOP_MESSAGE": "A presto!",
     "NO_NOTIFICATIONS": "Nessuna notifica in attesa",
-    "WELCOME_MESSAGE": "Benvenuto su {}. Il testo specificato e': {}"
+    "WELCOME_MESSAGE": "Benvenuto su {}. Il testo specificato e': {}",
+    "LABEL_YES": "Sì",
+    "LABEL_NO": "No"
   },
   "pt": {
     "ERROR_401": "Parece que eu não estou autorizada a acessar seu Home Assistant. Verifique as credenciais e tente novamente.",
@@ -72,7 +80,9 @@
     "SKILL_NAME": "home Assistant, ações customizadas",
     "STOP_MESSAGE": "Tchau!",
     "NO_NOTIFICATIONS": "Nenhuma notificação pendente",
-    "WELCOME_MESSAGE": "Bem vindo ao {}. A entrada de texto é: {}"
+    "WELCOME_MESSAGE": "Bem vindo ao {}. A entrada de texto é: {}",
+    "LABEL_YES": "Sim",
+    "LABEL_NO": "Não"
   },
   "es": {
     "ERROR_401": "Parece que no tengo permisos para acceder a home assistant. Por favor, comprueba el enlace de cuenta o el token de acceso y vuelve a intentarlo.",
@@ -87,30 +97,48 @@
     "SKILL_NAME": "home assistant custom actions",
     "STOP_MESSAGE": "Adiós!",
     "NO_NOTIFICATIONS": "Ninguna notificación pendiente",
-    "WELCOME_MESSAGE": "Bienvenido a {}. El texto de entrada es: {}"
+    "WELCOME_MESSAGE": "Bienvenido a {}. El texto de entrada es: {}",
+    "LABEL_YES": "Sí",
+    "LABEL_NO": "No"
   },
   "en-US": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Yes",
+    "LABEL_NO": "No"
   },
   "en-GB": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Yes",
+    "LABEL_NO": "No"
   },
   "fr-FR": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Oui",
+    "LABEL_NO": "Non"
   },
   "fr-CA": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Oui",
+    "LABEL_NO": "Non"
   },
   "it-IT": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Sì",
+    "LABEL_NO": "No"
   },
   "pt-BR": {
-    "SKILL_NAME": "Ações customizadas"
+    "SKILL_NAME": "Ações customizadas",
+    "LABEL_YES": "Sim",
+    "LABEL_NO": "Não"
   },
   "es-ES": {
-    "SKILL_NAME": "Acciones personalizadas"
+    "SKILL_NAME": "Acciones personalizadas",
+    "LABEL_YES": "Sí",
+    "LABEL_NO": "No"
   },
   "de-DE": {
-    "SKILL_NAME": "Actionable notifications"
+    "SKILL_NAME": "Actionable notifications",
+    "LABEL_YES": "Ja",
+    "LABEL_NO": "Nein"
   }
 }

@@ -51,6 +51,8 @@ OKAY = "OKAY"
 SELECTED = "SELECTED"
 STOP_MESSAGE = "STOP_MESSAGE"
 NO_NOTIFICATIONS = "NO_NOTIFICATIONS"
+LABEL_YES = "LABEL_YES"
+LABEL_NO = "LABEL_NO"
 
 
 class HaState:
@@ -65,6 +67,7 @@ class HaState:
         "options",
         "display_title",
         "display_body",
+        "display_confirm_buttons",
     )
 
     def __init__(
@@ -77,6 +80,7 @@ class HaState:
         options: list[str] | None = None,
         display_title: str | None = None,
         display_body: str | None = None,
+        display_confirm_buttons: bool = False,
     ) -> None:
         self.event_id = event_id
         self.reprompt = reprompt
@@ -86,6 +90,7 @@ class HaState:
         self.options = options
         self.display_title = display_title
         self.display_body = display_body
+        self.display_confirm_buttons = display_confirm_buttons
 
 
 @dataclasses.dataclass
@@ -339,6 +344,7 @@ def _get_ha_state(hass: HomeAssistant) -> HaState | None:
         options=notification.get("options"),
         display_title=notification.get("display_title"),
         display_body=notification.get("display_body"),
+        display_confirm_buttons=_string_to_bool(notification.get("display_confirm_buttons")),
     )
 
 
@@ -375,6 +381,7 @@ def _post_ha_event(
     locale_strings: dict[str, str],
     request_body: dict,
     person_map: dict[str, str] | None = None,
+    event_source: str | None = None,
 ) -> str:
     """Fire the response event on the HA event bus.  Returns speak output."""
     body: dict[str, Any] = {
@@ -387,6 +394,10 @@ def _post_ha_event(
         body["event_person_id"] = person_id
     if person_name:
         body["event_person_name"] = person_name
+    # 2026-12-08 (TASK-190): il tocco non ha person_id ne' transcript: le
+    # automazioni che leggono event_person_name devono poterlo distinguere.
+    if event_source:
+        body["event_source"] = event_source
 
     # Rich event data for automation context
     body["locale"] = _get_locale(request_body)
@@ -453,10 +464,13 @@ def _strip_ssml(text: str) -> str:
     return re.sub(r"<[^>]+>", "", text).strip()
 
 
-def _build_apl_datasource(ha_state: HaState) -> dict:
+def _build_apl_datasource(ha_state: HaState, locale_strings: dict | None = None) -> dict:
     """Build the APL datasource from notification state."""
-    display_text = ha_state.text or ""
-    if display_text.lstrip().startswith("<speak>"):
+    ls = locale_strings or {}
+    # display_body vince sul testo vocale (e' il campo pensato per lo schermo);
+    # il fallback vocale va spogliato dell'SSML, il display_body no.
+    display_text = ha_state.display_body or (ha_state.text or "")
+    if not ha_state.display_body and display_text.lstrip().startswith("<speak>"):
         display_text = _strip_ssml(display_text)
 
     return {
@@ -465,13 +479,23 @@ def _build_apl_datasource(ha_state: HaState) -> dict:
             "properties": {
                 "title": ha_state.display_title or "",
                 "body": display_text,
-                "hasConfirmButton": not ha_state.suppress_confirmation,
-                "confirmLabel": "Yes",
-                "cancelLabel": "No",
+                # 2026-12-08 (TASK-190 design fable): i bottoni Si'/No sono
+                # opt-in esplicito del payload (display_confirm_buttons), NON
+                # il negato di suppress_confirmation (quel flag significa
+                # "non dire Okay", non "e' una domanda si/no").
+                "hasConfirmButton": bool(ha_state.display_confirm_buttons),
+                "confirmLabel": ls.get(LABEL_YES, "Yes"),
+                "cancelLabel": ls.get(LABEL_NO, "No"),
                 "options": ha_state.options or [],
             },
         },
     }
+
+
+def _apl_token(event_id: str | None) -> str:
+    """Token del RenderDocument: contratto condiviso da builder (produttore)
+    e _handle_user_event (consumatore). Una sola casa per il formato."""
+    return f"alexa_actions_{event_id or 'default'}"
 
 
 def _supports_apl(request_body: dict) -> bool:
@@ -485,24 +509,26 @@ def _supports_apl(request_body: dict) -> bool:
     return "Alexa.Presentation.APL" in supported
 
 
-def _build_apl_directive(ha_state: HaState) -> dict | None:
+def _build_apl_directive(ha_state: HaState, locale_strings: dict | None = None) -> dict | None:
     """Build an APL RenderDocument directive if appropriate.
 
-    Returns None if no visual data to display.
+    2026-12-08 (TASK-190 design fable): la schermata e' OPT-IN per notifica:
+    serve display_title o display_body nel payload. Il testo vocale da solo
+    NON basta (al flip del manifest ogni actionable non deve cambiare aspetto).
     Template selection:
     - notification template: when options are NOT provided
     - selection template: when options ARE provided
     """
-    if not ha_state.display_title and not ha_state.display_body and not ha_state.text:
+    if not ha_state.display_title and not ha_state.display_body:
         return None
 
     template_name = "selection" if ha_state.options else "notification"
     template = _load_apl_template(template_name)
-    datasource = _build_apl_datasource(ha_state)
+    datasource = _build_apl_datasource(ha_state, locale_strings)
 
     return {
         "type": "Alexa.Presentation.APL.RenderDocument",
-        "token": f"alexa_actions_{ha_state.event_id or 'default'}",
+        "token": _apl_token(ha_state.event_id),
         "document": template,
         "datasources": datasource,
     }
@@ -621,7 +647,7 @@ async def _handle_launch(hass: HomeAssistant, body: dict, ls: dict, person_map: 
     # Build APL directive for screen-capable devices
     apl_directives: list[dict] = []
     if _supports_apl(body):
-        apl_directive = _build_apl_directive(ha_state)
+        apl_directive = _build_apl_directive(ha_state, ls)
         if apl_directive:
             apl_directives.append(apl_directive)
 
@@ -647,6 +673,10 @@ def _make_simple_response_handler(response_const: str):
 
 _handle_yes = _make_simple_response_handler(RESPONSE_YES)
 _handle_no = _make_simple_response_handler(RESPONSE_NO)
+
+# TASK-190: azioni SendEvent dei template APL -> costante risposta (stesso
+# posting delle voci Yes/No, coda avanzata dall'handler touch)
+_TOUCH_ACTIONS = {"confirmAction": RESPONSE_YES, "cancelAction": RESPONSE_NO}
 
 
 async def _handle_number(hass: HomeAssistant, body: dict, ls: dict, person_map: dict[str, str] | None = None) -> dict:
@@ -872,6 +902,83 @@ async def _handle_session_ended(hass: HomeAssistant, body: dict, ls: dict, perso
     return _build_response()
 
 
+async def _handle_user_event(hass: HomeAssistant, body: dict, ls: dict, person_map: dict[str, str] | None = None) -> dict:
+    """Alexa.Presentation.APL.UserEvent: a touch on the notification screen.
+
+    2026-12-08 (TASK-190, design fable): handler PARALLELO, mai intent
+    sintetico (fingerrebbe slot/resolutions e passerebbe dal routing dialog).
+    Il pop NON avviene per qualunque request type: _REQUEST_TYPE_HANDLERS non
+    avanza mai la coda, quindi qui l'avanzamento e' ESPLICITO e segue il
+    pattern TASK-161: evento PRIMA, pop DOPO.
+
+    Guardia token: il RenderDocument porta token "alexa_actions_{event_id}";
+    agiamo solo se coincide con l'event_id di queue[0]. Uno schermo vecchio
+    rimasto su, o un doppio tocco a coda gia' avanzata, risponderebbero a una
+    notifica successiva: la voce non puo' avere questa protezione, il tocco si'.
+    """
+    ha_state = _get_ha_state(hass)
+    # review 8/12 (important): un tocco orfano (schermo stantio, doppio tocco
+    # dopo il pop) arriva in una sessione NUOVA: non c'e' niente di vivo da
+    # proteggere e CHIUDERLA evita che il timeout EXCEEDED_MAX_REPROMPTS
+    # spari ResponseNone sulla notifica sbagliata (classe zombie d9c4a0f).
+    # La sessione resta aperta solo se il tocco cavalca quella viva.
+    orphan = not ha_state or not ha_state.event_id or (
+        body.get("session", {}).get("new") is True
+    )
+    if not ha_state or not ha_state.event_id:
+        return _build_response(should_end_session=orphan)
+
+    req = body.get("request", {})
+    token = req.get("token", "")
+    if token != _apl_token(ha_state.event_id):
+        _LOGGER.debug(
+            "UserEvent token mismatch (got %r, active %s): touch ignorato, nessun evento, nessun pop",
+            token, ha_state.event_id,
+        )
+        return _build_response(should_end_session=orphan)
+
+    # Il touch non e' supportato sulle notifiche dialog multi-turn (v1):
+    # quelle hanno la loro contabilita' in session attrs.
+    if ha_state.dialog:
+        _LOGGER.debug("UserEvent su notifica dialog (%s): touch ignorato", ha_state.event_id)
+        return _build_response(should_end_session=False)
+
+    arguments = req.get("arguments") or []
+    action = arguments[0] if arguments else ""
+
+    confirmation = _TOUCH_ACTIONS.get(action)
+    if confirmation:
+        speak = _post_ha_event(
+            hass, ha_state, confirmation, confirmation, ls, body, person_map,
+            event_source="touch",
+        )
+        await _advance_queue(hass)
+        return _build_response(speak_output=speak)
+
+    if action == "optionSelected":
+        value = arguments[1] if len(arguments) > 1 else ""
+        # match ESATTO, non case-insensitive come la voce (_handle_select):
+        # il template APL manda la stringa dell'opzione letterale; senza
+        # opzioni nella notifica, nessuna selezione e' valida (webhook pubblico)
+        if not value or value not in (ha_state.options or []):
+            _LOGGER.warning(
+                "UserEvent optionSelected con valore non valido (%r): re-asking, nessun pop",
+                value,
+            )
+            reprompt = ha_state.reprompt or ha_state.text
+            return _build_response(speak_output=reprompt, reprompt=reprompt, should_end_session=False)
+        _post_ha_event(
+            hass, ha_state, value, RESPONSE_SELECT, ls, body, person_map,
+            event_source="touch",
+        )
+        await _advance_queue(hass)
+        speak = ls.get(SELECTED, "You selected {}").format(value)
+        return _build_response(speak_output=speak)
+
+    _LOGGER.warning("UserEvent con action sconosciuta %r: ignorato", action)
+    return _build_response(should_end_session=False)
+
+
 # ---------------------------------------------------------------------------
 # Date/time parsing helpers
 # ---------------------------------------------------------------------------
@@ -932,6 +1039,7 @@ _INTENT_HANDLERS: dict[str, Any] = {
 _REQUEST_TYPE_HANDLERS: dict[str, Any] = {
     "LaunchRequest": _handle_launch,
     "SessionEndedRequest": _handle_session_ended,
+    "Alexa.Presentation.APL.UserEvent": _handle_user_event,
 }
 
 

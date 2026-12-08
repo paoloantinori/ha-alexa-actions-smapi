@@ -83,6 +83,14 @@ blueprint:
       default: ""
       selector:
         text:
+    display_confirm_buttons:
+      name: Display Confirm Buttons
+      description: >-
+        Show Sì/No touch buttons on the notification screen (TASK-190).
+        Requires display_title or display_body to be set.
+      default: false
+      selector:
+        boolean:
     timeout_seconds:
       name: Response Timeout (seconds)
       description: How long to wait for the user to respond.
@@ -117,6 +125,7 @@ action:
       options: !input options
       display_title: !input display_title
       display_body: !input display_body
+      display_confirm_buttons: !input display_confirm_buttons
     target:
       entity_id: !input alexa_device
 

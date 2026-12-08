@@ -61,3 +61,9 @@ send:
       required: false
       selector:
         text:
+    display_confirm_buttons:
+      name: Display confirm buttons
+      description: Show Sì/No touch buttons on the notification screen (TASK-190; requires display_title or display_body)
+      required: false
+      selector:
+        boolean:

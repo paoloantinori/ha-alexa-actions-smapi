@@ -1588,10 +1588,35 @@ class TestBuildAplDatasource:
         props = ds["notificationData"]["properties"]
         assert props["title"] == ""
         assert props["body"] == "Did you take the pill?"
-        assert props["hasConfirmButton"] is True
+        # TASK-190: i bottoni sono opt-in (display_confirm_buttons), non il
+        # negato di suppress_confirmation
+        assert props["hasConfirmButton"] is False
         assert props["confirmLabel"] == "Yes"
         assert props["cancelLabel"] == "No"
         assert props["options"] == []
+
+    def test_datasource_confirm_buttons_opt_in(self):
+        ha_state = sh.HaState(
+            event_id="evt_cb",
+            suppress_confirmation=False,
+            text="Did you take the pill?",
+            display_confirm_buttons=True,
+        )
+        ds = sh._build_apl_datasource(ha_state)
+        props = ds["notificationData"]["properties"]
+        assert props["hasConfirmButton"] is True
+
+    def test_datasource_labels_from_locale(self):
+        ha_state = sh.HaState(
+            event_id="evt_lbl",
+            suppress_confirmation=False,
+            text="Domanda?",
+            display_confirm_buttons=True,
+        )
+        ds = sh._build_apl_datasource(ha_state, {"LABEL_YES": "Sì", "LABEL_NO": "No"})
+        props = ds["notificationData"]["properties"]
+        assert props["confirmLabel"] == "Sì"
+        assert props["cancelLabel"] == "No"
 
     def test_datasource_with_display_fields(self):
         ha_state = sh.HaState(
@@ -1604,7 +1629,20 @@ class TestBuildAplDatasource:
         ds = sh._build_apl_datasource(ha_state)
         props = ds["notificationData"]["properties"]
         assert props["title"] == "Reminder"
-        assert props["body"] == "Question?"
+        # TASK-190 (review altitude): display_body vince sul testo vocale,
+        # senza strip SSML (e' gia' testo per lo schermo)
+        assert props["body"] == "Details here"
+
+    def test_datasource_display_body_no_ssml_strip(self):
+        ha_state = sh.HaState(
+            event_id="evt2b",
+            suppress_confirmation=False,
+            text="<speak>Voce <break time='1s'/>con tag</speak>",
+            display_body="Testo per lo schermo",
+        )
+        ds = sh._build_apl_datasource(ha_state)
+        props = ds["notificationData"]["properties"]
+        assert props["body"] == "Testo per lo schermo"
 
     def test_datasource_with_options(self):
         ha_state = sh.HaState(
@@ -1618,14 +1656,17 @@ class TestBuildAplDatasource:
         assert props["options"] == ["Red", "Green", "Blue"]
 
     def test_datasource_suppress_confirmation(self):
+        # TASK-190: suppress_confirmation NON governa piu' i bottoni (era un
+        # abuso del flag: significa "non dire Okay")
         ha_state = sh.HaState(
             event_id="evt4",
             suppress_confirmation=True,
             text="Auto confirmed",
+            display_confirm_buttons=True,
         )
         ds = sh._build_apl_datasource(ha_state)
         props = ds["notificationData"]["properties"]
-        assert props["hasConfirmButton"] is False
+        assert props["hasConfirmButton"] is True
 
     def test_datasource_ssml_stripped(self):
         """SSML tags should be removed from display text."""
@@ -1721,12 +1762,22 @@ class TestBuildAplDirective:
         )
         assert sh._build_apl_directive(ha_state) is None
 
+    def test_returns_none_when_text_only(self):
+        """TASK-190: text senza display fields NON mostra schermo (opt-in)."""
+        ha_state = sh.HaState(
+            event_id="evt_txtonly",
+            suppress_confirmation=False,
+            text="Solo voce, nessuna schermata",
+        )
+        assert sh._build_apl_directive(ha_state) is None
+
     def test_returns_notification_template_without_options(self):
-        """Without options, uses the notification template."""
+        """Without options, uses the notification template (opt-in via display)."""
         ha_state = sh.HaState(
             event_id="evt_notif",
             suppress_confirmation=False,
             text="Do you want coffee?",
+            display_title="Coffee",
         )
         directive = sh._build_apl_directive(ha_state)
         assert directive is not None
@@ -1752,6 +1803,7 @@ class TestBuildAplDirective:
             suppress_confirmation=False,
             text="Pick a color",
             options=["Red", "Green", "Blue"],
+            display_title="Color",
         )
         directive = sh._build_apl_directive(ha_state)
         assert directive is not None
@@ -1772,6 +1824,7 @@ class TestBuildAplDirective:
             event_id=None,
             suppress_confirmation=False,
             text="Some text",
+            display_body="Body",
         )
         directive = sh._build_apl_directive(ha_state)
         assert directive["token"] == "alexa_actions_default"
@@ -1880,6 +1933,7 @@ class TestHandleLaunchApl:
             "text": "Pick a color",
             "suppress_confirmation": False,
             "options": ["Red", "Green", "Blue"],
+            "display_title": "Color",
         })
         r = await sh.handle_alexa_request(hass, _apl_request())
         directives = r["response"]["directives"]
@@ -1897,6 +1951,7 @@ class TestHandleLaunchApl:
             "event": "evt_noopts",
             "text": "Did you take the pill?",
             "suppress_confirmation": False,
+            "display_title": "Reminder",
         })
         r = await sh.handle_alexa_request(hass, _apl_request())
         directives = r["response"]["directives"]
@@ -1914,6 +1969,7 @@ class TestHandleLaunchApl:
             "event": "evt_ssml",
             "text": "<speak>Paolo<break time='1s'/>hai preso la pastiglia?</speak>",
             "suppress_confirmation": False,
+            "display_title": "Promemoria",
         })
         r = await sh.handle_alexa_request(hass, _apl_request())
         # Voice output should be SSML
@@ -1965,6 +2021,7 @@ class TestHandleLaunchApl:
             "text": "Did you take the pill?",
             "reprompt": "Say yes or no",
             "suppress_confirmation": False,
+            "display_title": "Reminder",
         })
         r = await sh.handle_alexa_request(hass, _apl_request())
         assert r["response"]["reprompt"]["outputSpeech"]["text"] == "Say yes or no"
@@ -1989,3 +2046,150 @@ class TestStripSsml:
 
     def test_only_tags(self):
         assert sh._strip_ssml("<speak></speak>") == ""
+
+
+def _user_event_request(token: str, arguments: list) -> dict:
+    """Build an Alexa.Presentation.APL.UserEvent request body (TASK-190)."""
+    return {
+        "request": {
+            "type": "Alexa.Presentation.APL.UserEvent",
+            "token": token,
+            "arguments": arguments,
+            "locale": "it-IT",
+        },
+        "context": {
+            "System": {
+                "device": {
+                    "supportedInterfaces": {"Alexa.Presentation.APL": {}},
+                },
+            },
+        },
+    }
+
+
+def _queue_writes(hass) -> list:
+    """Return the async_set calls targeting the queue entity (the pops)."""
+    return [
+        c for c in hass.states.async_set.call_args_list
+        if c.args and c.args[0] == sh.INPUT_TEXT_ENTITY
+    ]
+
+
+def _fired_events(hass) -> list:
+    return hass.bus.async_fire.call_args_list
+
+
+class TestHandleUserEvent:
+    """TASK-190: touch sugli APL button = UserEvent parallelo con pop esplicito."""
+
+    @pytest.mark.asyncio
+    async def test_confirm_action_fires_yes_and_pops(self):
+        hass = _make_ha({"event": "evt_t1", "text": "La scarico io?", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_t1", ["confirmAction"])
+        )
+        assert r["response"]["shouldEndSession"] is True
+        events = _fired_events(hass)
+        assert events, "evento HA atteso"
+        body = events[-1].args[1]
+        assert body["event_response"] == "ResponseYes"
+        assert body["event_source"] == "touch"
+        assert len(_queue_writes(hass)) == 1, "la coda avanza esattamente una volta"
+
+    @pytest.mark.asyncio
+    async def test_cancel_action_fires_no_and_pops(self):
+        hass = _make_ha({"event": "evt_t2", "text": "La scarico io?", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_t2", ["cancelAction"])
+        )
+        assert r["response"]["shouldEndSession"] is True
+        body = _fired_events(hass)[-1].args[1]
+        assert body["event_response"] == "ResponseNo"
+        assert body["event_source"] == "touch"
+        assert len(_queue_writes(hass)) == 1
+
+    @pytest.mark.asyncio
+    async def test_option_selected_valid(self):
+        hass = _make_ha({
+            "event": "evt_t3", "text": "Scegli", "suppress_confirmation": False,
+            "options": ["Red", "Green"],
+        })
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_t3", ["optionSelected", "Green"])
+        )
+        body = _fired_events(hass)[-1].args[1]
+        assert body["event_response"] == "Green"
+        assert body["event_response_type"] == "ResponseSelect"
+        assert body["event_source"] == "touch"
+        assert len(_queue_writes(hass)) == 1
+
+    @pytest.mark.asyncio
+    async def test_option_selected_invalid_value_reprompts_without_pop(self):
+        hass = _make_ha({
+            "event": "evt_t4", "text": "Scegli", "reprompt": "Riprova",
+            "suppress_confirmation": False, "options": ["Red", "Green"],
+        })
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_t4", ["optionSelected", "Purple"])
+        )
+        assert r["response"]["shouldEndSession"] is False
+        assert not _fired_events(hass), "nessun evento su valore non valido"
+        assert not _queue_writes(hass), "nessun pop su valore non valido"
+
+    @pytest.mark.asyncio
+    async def test_token_mismatch_no_event_no_pop(self):
+        """Schermo vecchio o doppio tocco: il token non coincide con queue[0]."""
+        hass = _make_ha({"event": "evt_new", "text": "Nuova notifica", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_OLD", ["confirmAction"])
+        )
+        assert not _fired_events(hass)
+        assert not _queue_writes(hass)
+        assert r["response"].get("shouldEndSession") is False
+
+    @pytest.mark.asyncio
+    async def test_dialog_notification_touch_ignored(self):
+        """v1: il touch non e' supportato sulle notifiche dialog multi-turn."""
+        hass = _make_ha({
+            "event": "evt_dlg", "text": "Domanda multi-turn", "suppress_confirmation": False,
+            "dialog": {"intent": "String", "slots": [{"name": "x", "prompt": "p"}]},
+        })
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_dlg", ["confirmAction"])
+        )
+        assert not _fired_events(hass)
+        assert not _queue_writes(hass)
+
+    @pytest.mark.asyncio
+    async def test_unknown_action_ignored(self):
+        hass = _make_ha({"event": "evt_unk", "text": "Test", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(
+            hass, _user_event_request("alexa_actions_evt_unk", ["mysteryAction"])
+        )
+        assert not _fired_events(hass)
+        assert not _queue_writes(hass)
+
+
+    @pytest.mark.asyncio
+    async def test_token_mismatch_in_new_session_ends_session(self):
+        """Review 8/12 (important): tocco orfano su schermo stantio arriva in
+        sessione NUOVA: chiuderla evita che EXCEEDED_MAX_REPROMPTS spari
+        ResponseNone sulla notifica sbagliata (classe zombie)."""
+        req = _user_event_request("alexa_actions_evt_OLD", ["confirmAction"])
+        req["session"] = {"new": True}
+        hass = _make_ha({"event": "evt_new", "text": "Nuova", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(hass, req)
+        assert r["response"]["shouldEndSession"] is True
+        assert not _fired_events(hass)
+        assert not _queue_writes(hass)
+
+    @pytest.mark.asyncio
+    async def test_token_mismatch_riding_live_session_stays_open(self):
+        """Il tocco che cavalca la sessione viva NON la chiude (protezione voce)."""
+        req = _user_event_request("alexa_actions_evt_OLD", ["confirmAction"])
+        req["session"] = {"new": False}
+        hass = _make_ha({"event": "evt_new", "text": "Nuova", "suppress_confirmation": False})
+        r = await sh.handle_alexa_request(hass, req)
+        assert r["response"]["shouldEndSession"] is False
+        assert not _fired_events(hass)
+        assert not _queue_writes(hass)
