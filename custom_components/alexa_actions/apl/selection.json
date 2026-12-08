@@ -22,7 +22,7 @@
           {
             "type": "Text",
             "text": "${payload.notificationData.properties.title}",
-            "fontSize": "36px",
+            "fontSize": "60px",
             "color": "#14202B",
             "fontWeight": "bold",
             "textAlign": "center",
@@ -32,7 +32,7 @@
           {
             "type": "Text",
             "text": "${payload.notificationData.properties.body}",
-            "fontSize": "24px",
+            "fontSize": "34px",
             "color": "#33414F",
             "textAlign": "center",
             "maxLines": 3,
@@ -50,19 +50,19 @@
                   "${data}"
                 ]
               },
-              "paddingBottom": "12px",
+              "paddingBottom": "18px",
               "item": {
                 "type": "Frame",
                 "backgroundColor": "#0F5E9C",
-                "cornerRadius": "24px",
-                "paddingLeft": "32px",
-                "paddingRight": "32px",
-                "paddingTop": "12px",
-                "paddingBottom": "12px",
+                "cornerRadius": "36px",
+                "paddingLeft": "56px",
+                "paddingRight": "56px",
+                "paddingTop": "18px",
+                "paddingBottom": "18px",
                 "item": {
                   "type": "Text",
                   "text": "${data}",
-                  "fontSize": "24px",
+                  "fontSize": "40px",
                   "color": "#FFFFFF",
                   "fontWeight": "bold"
                 }

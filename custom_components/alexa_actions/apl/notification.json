@@ -22,7 +22,7 @@
           {
             "type": "Text",
             "text": "${payload.notificationData.properties.title}",
-            "fontSize": "42px",
+            "fontSize": "72px",
             "color": "#14202B",
             "fontWeight": "bold",
             "textAlign": "center",
@@ -32,7 +32,7 @@
           {
             "type": "Text",
             "text": "${payload.notificationData.properties.body}",
-            "fontSize": "26px",
+            "fontSize": "40px",
             "color": "#33414F",
             "textAlign": "center",
             "maxLines": 5
@@ -42,8 +42,8 @@
             "when": "${payload.notificationData.properties.hasConfirmButton}",
             "direction": "row",
             "justifyContent": "center",
-            "spacing": "16px",
-            "paddingTop": "32px",
+            "spacing": "28px",
+            "paddingTop": "44px",
             "items": [
               {
                 "type": "TouchWrapper",
@@ -56,15 +56,15 @@
                 "item": {
                   "type": "Frame",
                   "backgroundColor": "#0F5E9C",
-                  "cornerRadius": "28px",
-                  "paddingLeft": "36px",
-                  "paddingRight": "36px",
-                  "paddingTop": "14px",
-                  "paddingBottom": "14px",
+                  "cornerRadius": "40px",
+                  "paddingLeft": "64px",
+                  "paddingRight": "64px",
+                  "paddingTop": "24px",
+                  "paddingBottom": "24px",
                   "item": {
                     "type": "Text",
                     "text": "${payload.notificationData.properties.confirmLabel}",
-                    "fontSize": "26px",
+                    "fontSize": "44px",
                     "color": "#FFFFFF",
                     "fontWeight": "bold"
                   }
@@ -81,15 +81,15 @@
                 "item": {
                   "type": "Frame",
                   "backgroundColor": "#C6413B",
-                  "cornerRadius": "28px",
-                  "paddingLeft": "36px",
-                  "paddingRight": "36px",
-                  "paddingTop": "14px",
-                  "paddingBottom": "14px",
+                  "cornerRadius": "40px",
+                  "paddingLeft": "64px",
+                  "paddingRight": "64px",
+                  "paddingTop": "24px",
+                  "paddingBottom": "24px",
                   "item": {
                     "type": "Text",
                     "text": "${payload.notificationData.properties.cancelLabel}",
-                    "fontSize": "26px",
+                    "fontSize": "44px",
                     "color": "#FFFFFF",
                     "fontWeight": "bold"
                   }
