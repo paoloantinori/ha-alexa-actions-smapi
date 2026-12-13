@@ -38,6 +38,15 @@ _APL_DIR = _COMPONENT_DIR / "apl"
 
 _LOGGER = logging.getLogger(__name__)
 
+# 13/12/2026: reprompt di default quando il mittente non ne passa uno.
+# Prima era ha_state.text: al primo silenzio Alexa rileggeva la domanda
+# INTERA, percepita come notifica doppia (segnalazione maintainer, ricorrente).
+# Spinta corta e diversa, dottrina pastiglia; costruita qui perche' il
+# reprompt nel payload della coda costerebbe caratteri sul cap di 255.
+# I cinque handler di mis-route continuano a ripetere la domanda di proposito
+# (slot non capito = la domanda va ridetta, non e' silenzio).
+DEFAULT_REPROMPT = "Puoi rispondere quando vuoi, o toccare lo schermo."
+
 # ---------------------------------------------------------------------------
 # Lambda module loading (lazy, zero ask_sdk deps)
 # ---------------------------------------------------------------------------
@@ -640,8 +649,8 @@ async def _handle_launch(hass: HomeAssistant, body: dict, ls: dict, person_map: 
         response["sessionAttributes"] = {"_dialog_slots": {}}
         return response
 
-    # Single-turn (existing behavior)
-    reprompt = ha_state.reprompt or ha_state.text
+    # Single-turn: reprompt di default corto (non la domanda intera, vedi DEFAULT_REPROMPT)
+    reprompt = ha_state.reprompt or DEFAULT_REPROMPT
     card = _build_card(ha_state)
 
     # Build APL directive for screen-capable devices
